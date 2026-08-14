@@ -55,8 +55,10 @@
    reached the network, so no amount of retrying or timeout tuning helps;
    only changing the hostname the device connects to does.
 
-   No trailing slash. */
-      apiProxyUrl: "green-dawn-6aed.feder-catalin.workers.dev",
+   Paste the full URL including https://, with no trailing slash. A bare
+   hostname is accepted too — it gets https:// prepended rather than being
+   read as a path relative to this page. */
+      apiProxyUrl: "https://green-dawn-6aed.feder-catalin.workers.dev",
 
       /* ── CALENDAR ───────────────────────────────────────────────────────────
    mode: 'oauth'  → your PRIVATE calendars. Auto-discovers every calendar in
@@ -2396,10 +2398,21 @@
        set. Applied at call time rather than baked into the URL builders, so
        the builders stay readable and the diagnostics overlay can show the
        real upstream URL alongside the proxied one. */
-    const viaProxy = (url) =>
-      CONFIG.apiProxyUrl
-        ? `${CONFIG.apiProxyUrl.replace(/\/+$/, "")}/proxy?url=${encodeURIComponent(url)}`
-        : url;
+    /* Tolerates the two easy paste mistakes: a trailing slash, and a URL
+       copied without its scheme. Cloudflare's dashboard shows a Worker as a
+       bare hostname, and a bare hostname here would be read as a relative
+       path — resolving against this page and 404ing against the site host
+       instead of ever reaching the Worker. */
+    const proxyBase = () => {
+      const raw = (CONFIG.apiProxyUrl || "").trim().replace(/\/+$/, "");
+      if (!raw) return "";
+      return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    };
+
+    const viaProxy = (url) => {
+      const base = proxyBase();
+      return base ? `${base}/proxy?url=${encodeURIComponent(url)}` : url;
+    };
 
     async function cachedJSON(cacheKey, url, opts) {
       try {
@@ -4291,7 +4304,7 @@
         `screen    ${screen.width}×${screen.height} @${devicePixelRatio}  ·  view ${innerWidth}×${innerHeight}`,
         `tz        ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
         `storage   ${storage}`,
-        `apiproxy  ${CONFIG.apiProxyUrl || "off (calling Open-Meteo directly)"}`,
+        `apiproxy  ${proxyBase() || "off (calling Open-Meteo directly)"}`,
         `location  ${LOC ? `${LOC.lat}, ${LOC.lon} (${LOC.source})` : "not resolved"}`,
       ].join("\n");
     }
@@ -4344,9 +4357,9 @@
           "https://api.rss2json.com/v1/api.json?rss_url=https%3A%2F%2Fhotnews.ro%2Frss",
         ],
       ];
-      if (CONFIG.apiProxyUrl) {
+      if (proxyBase()) {
         targets.unshift(
-          ["proxy root", `${CONFIG.apiProxyUrl.replace(/\/+$/, "")}/`],
+          ["proxy root", `${proxyBase()}/`],
           [
             "proxy → api.open-meteo.com",
             viaProxy(
@@ -4653,7 +4666,10 @@ SETUP NOTES
      b. Optionally add ALLOWED_ORIGIN = https://<you>.github.io to stop other
         sites using your Worker. Plain text, not a secret.
      c. Paste the Worker's URL into CONFIG.apiProxyUrl at the top of this file
-        — no trailing slash.
+        — include the https://, no trailing slash. (A bare hostname works too,
+        but Cloudflare's dashboard shows the Worker without a scheme, and a
+        bare hostname anywhere else in this config would be read as a relative
+        path and 404 against your own site.)
      d. Reload and open the diagnostics overlay. The env line should read
         "apiproxy https://…workers.dev", and the request log should show
         "workers.dev/proxy → api.open-meteo.com → 200".
