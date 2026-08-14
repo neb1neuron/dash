@@ -1295,6 +1295,18 @@
         max-height: 26vh;
         overflow-y: auto;
       }
+      .diag-links {
+        padding: 0.6em 0.9em;
+        color: #8b93a3;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+        flex: 0 0 auto;
+      }
+      .diag-links a {
+        display: inline-block;
+        color: #8ab4ff;
+        margin: 0.25em 0.9em 0.25em 0;
+        padding: 0.3em 0;
+      }
       .diag-log {
         flex: 1 1 auto;
         overflow-y: auto;
@@ -1763,6 +1775,23 @@
         <button type="button" id="diag-close">close</button>
       </div>
       <div class="diag-env" id="diag-env"></div>
+      <!-- fetch() reports every network failure as the same "Failed to fetch";
+           navigating to the URL directly shows Chromium's real ERR_* code -->
+      <div class="diag-links">
+        open directly (shows the real error code — use back to return):
+        <a
+          href="https://api.open-meteo.com/v1/forecast?latitude=46.77&longitude=23.6&current=temperature_2m"
+          >api</a
+        >
+        <a
+          href="https://air-quality-api.open-meteo.com/v1/air-quality?latitude=46.77&longitude=23.6&current=pm10"
+          >air-quality-api</a
+        >
+        <a href="https://geocoding-api.open-meteo.com/v1/search?name=Cluj&count=1"
+          >geocoding-api</a
+        >
+        <a href="https://open-meteo.com/">apex (known good)</a>
+      </div>
       <div class="diag-log" id="diag-log"></div>
     </div>
 
