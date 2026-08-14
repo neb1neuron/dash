@@ -1307,6 +1307,35 @@
         margin: 0.25em 0.9em 0.25em 0;
         padding: 0.3em 0;
       }
+      .diag-frames {
+        display: flex;
+        gap: 0.6em;
+        padding: 0.6em 0.9em;
+        height: 42vh;
+        flex: 0 0 auto;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      }
+      .diag-frames[hidden] {
+        display: none;
+      }
+      .diag-frames figure {
+        flex: 1 1 0;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .diag-frames figcaption {
+        color: #8b93a3;
+        padding-bottom: 0.35em;
+      }
+      .diag-frames iframe {
+        flex: 1 1 auto;
+        width: 100%;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 6px;
+        background: #fff;
+      }
       .diag-log {
         flex: 1 1 auto;
         overflow-y: auto;
@@ -1771,6 +1800,7 @@
         <strong>diagnostics</strong>
         <button type="button" id="diag-retry">retry weather</button>
         <button type="button" id="diag-probe">probe hosts</button>
+        <button type="button" id="diag-frames-btn">iframe test</button>
         <button type="button" id="diag-clear">clear</button>
         <button type="button" id="diag-close">close</button>
       </div>
@@ -1791,6 +1821,21 @@
           >geocoding-api</a
         >
         <a href="https://open-meteo.com/">apex (known good)</a>
+      </div>
+      <!-- A subframe load renders Chromium's real error page in place, so the
+           error code is visible even when the app refuses top-level
+           navigation. Left = the failing host, right = the known-good apex as
+           a control: if both are blank, the app blocks subframes and this
+           route tells us nothing. -->
+      <div class="diag-frames" id="diag-frames" hidden>
+        <figure>
+          <figcaption>api.open-meteo.com</figcaption>
+          <iframe id="diag-frame-a" title="api.open-meteo.com"></iframe>
+        </figure>
+        <figure>
+          <figcaption>open-meteo.com (control)</figcaption>
+          <iframe id="diag-frame-b" title="open-meteo.com"></iframe>
+        </figure>
       </div>
       <div class="diag-log" id="diag-log"></div>
     </div>
@@ -4047,6 +4092,21 @@
         });
         $("#diag-clear").addEventListener("click", () => DIAG.clear());
         $("#diag-probe").addEventListener("click", runProbes);
+
+        $("#diag-frames-btn").addEventListener("click", () => {
+          const frames = $("#diag-frames");
+          frames.hidden = !frames.hidden;
+          if (frames.hidden) {
+            // drop the srcs so the frames stop holding connections open
+            $("#diag-frame-a").src = "about:blank";
+            $("#diag-frame-b").src = "about:blank";
+            return;
+          }
+          DIAG.log("— loading iframes (watch for an ERR_ page) —");
+          $("#diag-frame-a").src =
+            "https://api.open-meteo.com/v1/forecast?latitude=46.77&longitude=23.6&current=temperature_2m";
+          $("#diag-frame-b").src = "https://open-meteo.com/";
+        });
         $("#diag-retry").addEventListener("click", () => {
           DIAG.log("— manual weather retry —");
           store.del("wx"); // otherwise a cached copy hides the real failure
