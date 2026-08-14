@@ -1758,6 +1758,7 @@
       <div class="diag-bar">
         <strong>diagnostics</strong>
         <button type="button" id="diag-retry">retry weather</button>
+        <button type="button" id="diag-probe">probe hosts</button>
         <button type="button" id="diag-clear">clear</button>
         <button type="button" id="diag-close">close</button>
       </div>
@@ -3947,6 +3948,61 @@
         ].join("\n");
       }
 
+      /* Separates "the app can't reach this host at all" from "the request
+         reached the host but the fetch layer rejected the response".
+
+         A no-cors fetch skips CORS entirely: it resolves with an opaque
+         response as soon as the network round-trip succeeds, and only rejects
+         if the connection itself failed (DNS, TLS, blocklist, refused). So a
+         cors ✗ / no-cors ✓ pair means a CORS or response-header problem, while
+         both ✗ means the app never got a connection — usually a URL whitelist,
+         a built-in content blocker, or DNS. */
+      async function probe(label, url, mode) {
+        const started = Date.now();
+        try {
+          const res = await fetch(url, { mode, cache: "no-store" });
+          DIAG.ok(
+            `probe ${label} [${mode}] ✓ ${Date.now() - started} ms · type=${res.type} status=${res.status || "opaque"}`,
+          );
+          return true;
+        } catch (err) {
+          DIAG.err(
+            `probe ${label} [${mode}] ✗ ${Date.now() - started} ms · ${err.name}: ${err.message}`,
+          );
+          return false;
+        }
+      }
+
+      async function runProbes() {
+        DIAG.log("— probing hosts —");
+        const targets = [
+          [
+            "api.open-meteo.com",
+            "https://api.open-meteo.com/v1/forecast?latitude=46.77&longitude=23.6&current=temperature_2m",
+          ],
+          [
+            "air-quality-api.open-meteo.com",
+            "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=46.77&longitude=23.6&current=pm10",
+          ],
+          [
+            "geocoding-api.open-meteo.com",
+            "https://geocoding-api.open-meteo.com/v1/search?name=Cluj&count=1",
+          ],
+          ["open-meteo.com (site)", "https://open-meteo.com/"],
+          // control: a host this page already talks to successfully, so a
+          // failure here means the probe itself is broken, not the target
+          [
+            "api.rss2json.com (control)",
+            "https://api.rss2json.com/v1/api.json?rss_url=https%3A%2F%2Fhotnews.ro%2Frss",
+          ],
+        ];
+        for (const [label, url] of targets) {
+          await probe(label, url, "cors");
+          await probe(label, url, "no-cors");
+        }
+        DIAG.log("— probes done —");
+      }
+
       function initDiag() {
         const panel = $("#diag");
         const log = $("#diag-log");
@@ -3961,6 +4017,7 @@
           panel.hidden = true;
         });
         $("#diag-clear").addEventListener("click", () => DIAG.clear());
+        $("#diag-probe").addEventListener("click", runProbes);
         $("#diag-retry").addEventListener("click", () => {
           DIAG.log("— manual weather retry —");
           store.del("wx"); // otherwise a cached copy hides the real failure
