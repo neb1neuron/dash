@@ -1235,6 +1235,91 @@
         background: var(--bad);
       }
 
+      /* ─────────────────── diagnostics overlay (?debug=1) ───────────────────
+         A kiosk browser that doesn't enable WebView remote debugging can't be
+         inspected from chrome://inspect, so the page carries its own console. */
+      .diag-hotspot {
+        position: fixed;
+        left: 0;
+        bottom: 0;
+        width: 72px;
+        height: 72px;
+        z-index: 40;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .diag {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        background: #06080d;
+        color: #d7dbe3;
+        font:
+          12px/1.45 ui-monospace,
+          "SF Mono",
+          Menlo,
+          Consolas,
+          monospace;
+        display: flex;
+        flex-direction: column;
+      }
+      .diag[hidden] {
+        display: none;
+      }
+      .diag-bar {
+        display: flex;
+        align-items: center;
+        gap: 0.6em;
+        padding: 0.7em 0.9em;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        flex: 0 0 auto;
+      }
+      .diag-bar strong {
+        font-size: 13px;
+        letter-spacing: 0.04em;
+        margin-right: auto;
+      }
+      .diag-bar button {
+        font: inherit;
+        color: #d7dbe3;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 6px;
+        padding: 0.45em 0.8em;
+      }
+      .diag-env {
+        padding: 0.6em 0.9em;
+        color: #8b93a3;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+        word-break: break-all;
+        flex: 0 0 auto;
+        max-height: 26vh;
+        overflow-y: auto;
+      }
+      .diag-log {
+        flex: 1 1 auto;
+        overflow-y: auto;
+        padding: 0.5em 0.9em 1.4em;
+        -webkit-overflow-scrolling: touch;
+      }
+      .diag-line {
+        white-space: pre-wrap;
+        word-break: break-all;
+        padding: 0.28em 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      }
+      .diag-t {
+        color: #5e6675;
+      }
+      .diag-err {
+        color: #ff8a80;
+      }
+      .diag-warn {
+        color: #ffcf70;
+      }
+      .diag-ok {
+        color: #8ee2a8;
+      }
+
       .skeleton {
         color: var(--text-faint);
         font-size: 0.85rem;
@@ -1667,6 +1752,19 @@
       <span class="dot"></span><span id="status-text">starting…</span>
     </div>
 
+    <!-- five taps in the bottom-left corner opens the diagnostics overlay -->
+    <div class="diag-hotspot" id="diag-hotspot"></div>
+    <div class="diag" id="diag" hidden>
+      <div class="diag-bar">
+        <strong>diagnostics</strong>
+        <button type="button" id="diag-retry">retry weather</button>
+        <button type="button" id="diag-clear">clear</button>
+        <button type="button" id="diag-close">close</button>
+      </div>
+      <div class="diag-env" id="diag-env"></div>
+      <div class="diag-log" id="diag-log"></div>
+    </div>
+
     <div class="modal-overlay" id="cal-picker-overlay" hidden>
       <div class="modal">
         <h3>Choose calendars</h3>
@@ -1723,6 +1821,102 @@
           } catch {}
         },
       };
+
+      /* ═══════════════════════════════════════════════════════════════════════════
+   Diagnostics — an on-page console.
+
+   Kiosk wrappers only show up in chrome://inspect if the app itself calls
+   WebView.setWebContentsDebuggingEnabled(true); the ones that don't are
+   un-inspectable from the desktop. So the page records its own log: every
+   console call, every uncaught error, and every HTTP request with its status,
+   duration and size. Open it with ?debug=1 or five taps in the bottom-left
+   corner.
+   ═══════════════════════════════════════════════════════════════════════════ */
+      const DIAG = (() => {
+        const MAX = 300;
+        const lines = [];
+        let host = null; // #diag-log, once the overlay is first opened
+
+        const stamp = (d = new Date()) =>
+          `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}.${String(d.getMilliseconds()).padStart(3, "0")}`;
+
+        function paint(entry) {
+          if (!host) return;
+          const row = document.createElement("div");
+          row.className = "diag-line";
+          const t = document.createElement("span");
+          t.className = "diag-t";
+          t.textContent = entry.at + "  ";
+          const body = document.createElement("span");
+          if (entry.level !== "log") body.className = "diag-" + entry.level;
+          body.textContent = entry.text;
+          row.append(t, body);
+          const atBottom =
+            host.scrollTop + host.clientHeight >= host.scrollHeight - 40;
+          host.append(row);
+          if (atBottom) host.scrollTop = host.scrollHeight;
+        }
+
+        function add(level, text) {
+          const entry = { at: stamp(), level, text };
+          lines.push(entry);
+          if (lines.length > MAX) lines.shift();
+          paint(entry);
+        }
+
+        /* Errors carry the useful detail on properties JSON.stringify drops. */
+        const describe = (v) => {
+          if (v instanceof Error)
+            return `${v.name}: ${v.message}${v.status ? ` (HTTP ${v.status})` : ""}`;
+          if (typeof v === "string") return v;
+          try {
+            return JSON.stringify(v);
+          } catch {
+            return String(v);
+          }
+        };
+
+        return {
+          log: (...a) => add("log", a.map(describe).join(" ")),
+          ok: (...a) => add("ok", a.map(describe).join(" ")),
+          warn: (...a) => add("warn", a.map(describe).join(" ")),
+          err: (...a) => add("err", a.map(describe).join(" ")),
+          attach(node) {
+            host = node;
+            host.innerHTML = "";
+            lines.forEach(paint);
+            host.scrollTop = host.scrollHeight;
+          },
+          clear() {
+            lines.length = 0;
+            if (host) host.innerHTML = "";
+          },
+          text: () => lines.map((l) => `${l.at} [${l.level}] ${l.text}`).join("\n"),
+        };
+      })();
+
+      /* Mirror the real console into it, so existing console.* calls show up. */
+      for (const [method, level] of [
+        ["log", "log"],
+        ["info", "log"],
+        ["warn", "warn"],
+        ["error", "err"],
+      ]) {
+        const original = console[method].bind(console);
+        console[method] = (...args) => {
+          DIAG[level === "err" ? "err" : level](...args);
+          original(...args);
+        };
+      }
+
+      window.addEventListener("error", (e) => {
+        DIAG.err(
+          `uncaught ${e.message} @ ${String(e.filename).split("/").pop()}:${e.lineno}:${e.colno}`,
+        );
+      });
+      window.addEventListener("unhandledrejection", (e) => {
+        DIAG.err("unhandled rejection", e.reason);
+      });
 
       /* Intl formatters, built once */
       const L = CONFIG.locale;
@@ -1817,6 +2011,8 @@
       ) {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), timeout);
+        const started = Date.now();
+        const label = `${method || "GET"} ${new URL(url, location.href).host}${new URL(url, location.href).pathname}`;
         try {
           const res = await fetch(url, {
             signal: ctrl.signal,
@@ -1833,7 +2029,28 @@
             err.status = res.status;
             throw err;
           }
-          return await res.json();
+          /* Read as text first: it separates a transport failure from a JSON
+             parse failure, and gives us the payload size, which is the one
+             thing that makes the forecast call different from every other
+             request this page makes. */
+          const text = await res.text();
+          DIAG.ok(
+            `${label} → ${res.status} · ${(text.length / 1024).toFixed(1)} KB · ${Date.now() - started} ms`,
+          );
+          try {
+            return JSON.parse(text);
+          } catch (parseErr) {
+            throw new Error(
+              `bad JSON after ${text.length} bytes — ${parseErr.message} — starts: ${text.slice(0, 120)}`,
+            );
+          }
+        } catch (err) {
+          const why =
+            err.name === "AbortError"
+              ? `timed out after ${timeout} ms`
+              : `${err.name}: ${err.message}`;
+          DIAG.err(`${label} ✗ ${Date.now() - started} ms · ${why}`);
+          throw err;
         } finally {
           clearTimeout(timer);
         }
@@ -2225,20 +2442,34 @@
       }
 
       async function loadWeather() {
+        let phase = "fetch";
         try {
           const { data, stale } = await cachedJSON("wx", forecastUrl(LOC));
           WEATHER = data;
-          renderNow(data);
-          renderHours(data);
-          renderDays(data);
-          renderSun(data);
+          /* Rendering is tracked separately from the fetch: a render that
+             throws on one browser engine and not another looks exactly like a
+             network failure otherwise, and they need opposite fixes. */
+          for (const [name, fn] of [
+            ["renderNow", renderNow],
+            ["renderHours", renderHours],
+            ["renderDays", renderDays],
+            ["renderSun", renderSun],
+          ]) {
+            phase = name;
+            fn(data);
+          }
+          phase = "renderAdvice";
           renderAdvice();
           setHealth("weather", !stale, stale ? "cached" : "");
+          DIAG.ok(`weather ok${stale ? " (from cache)" : ""}`);
         } catch (err) {
-          console.error("weather failed", err);
+          console.error(`weather failed during ${phase}`, err);
           setHealth("weather", false);
           $("#now").innerHTML = "";
           $("#now").append(el("div", "skeleton", "Weather unavailable"));
+          $("#now").append(
+            el("div", "skeleton", `${phase}: ${err.message}`.slice(0, 220)),
+          );
         }
       }
 
@@ -3691,9 +3922,74 @@
       }
 
       /* ═══════════════════════════════════════════════════════════════════════════
+   Diagnostics overlay — wiring
+   ═══════════════════════════════════════════════════════════════════════════ */
+      function diagEnvironment() {
+        const ua = navigator.userAgent;
+        const engine = ua.match(/Chrome\/([\d.]+)/)?.[1] ?? "unknown";
+        let storage = "ok";
+        try {
+          localStorage.setItem("__probe", "1");
+          localStorage.removeItem("__probe");
+        } catch (err) {
+          storage = `unavailable (${err.name})`;
+        }
+        return [
+          `page      ${location.href}`,
+          `origin    ${location.origin}`,
+          `chromium  ${engine}${window.chrome ? "" : "  (no window.chrome — WebView)"}`,
+          `ua        ${ua}`,
+          `online    ${navigator.onLine}  ·  lang ${navigator.language}`,
+          `screen    ${screen.width}×${screen.height} @${devicePixelRatio}  ·  view ${innerWidth}×${innerHeight}`,
+          `tz        ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
+          `storage   ${storage}`,
+          `location  ${LOC ? `${LOC.lat}, ${LOC.lon} (${LOC.source})` : "not resolved"}`,
+        ].join("\n");
+      }
+
+      function initDiag() {
+        const panel = $("#diag");
+        const log = $("#diag-log");
+
+        function open() {
+          $("#diag-env").textContent = diagEnvironment();
+          DIAG.attach(log);
+          panel.hidden = false;
+        }
+
+        $("#diag-close").addEventListener("click", () => {
+          panel.hidden = true;
+        });
+        $("#diag-clear").addEventListener("click", () => DIAG.clear());
+        $("#diag-retry").addEventListener("click", () => {
+          DIAG.log("— manual weather retry —");
+          store.del("wx"); // otherwise a cached copy hides the real failure
+          loadWeather();
+        });
+
+        let taps = 0,
+          firstTap = 0;
+        $("#diag-hotspot").addEventListener("click", () => {
+          const now = Date.now();
+          if (now - firstTap > 3000) {
+            taps = 0;
+            firstTap = now;
+          }
+          if (++taps >= 5) {
+            taps = 0;
+            open();
+          }
+        });
+
+        if (new URLSearchParams(location.search).get("debug") === "1") open();
+        DIAG.log("diagnostics ready");
+      }
+
+      /* ═══════════════════════════════════════════════════════════════════════════
    Boot
    ═══════════════════════════════════════════════════════════════════════════ */
       async function boot() {
+        initDiag();
         tickClock();
         setInterval(tickClock, 1000);
 
