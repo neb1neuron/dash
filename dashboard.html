@@ -1708,6 +1708,195 @@
       }
     }
 
+    /* ─────────────────────── very short screens (landscape) ───────────────────
+   The block above assumes an 800px-tall CSS viewport, matching a 10" tablet's
+   *physical* pixel height. That assumption breaks when the browser reports a
+   devicePixelRatio above 1 — e.g. a Huawei MediaPad T3 10 (1280×800 physical)
+   whose on-device diagnostics overlay (five taps, bottom-left) reports a real
+   CSS viewport of ~962×601 at @1.33 DPR. Same physical screen, 25% less
+   layout budget in each dimension. This tier stacks on top of the 860px one
+   and squeezes further, so verify against the *reported* view size, not the
+   panel's physical/marketing resolution. */
+    @media (max-height: 700px) and (min-aspect-ratio: 1/1) {
+      :root {
+        --pad: clamp(5px, 1.1vh, 8px);
+        --gap: clamp(4px, 0.9vh, 7px);
+      }
+
+      .card-title {
+        font-size: 0.56rem;
+        margin-bottom: 0.35em;
+      }
+
+      /* clock + current conditions */
+      .topbar {
+        padding-top: calc(var(--pad) * 0.4);
+        padding-bottom: calc(var(--pad) * 0.4);
+        gap: clamp(8px, 1.4vw, 16px);
+      }
+
+      .clock-time {
+        font-size: clamp(1.6rem, 4.4vw, 2.4rem);
+      }
+
+      .clock-date {
+        margin-top: 0.2rem;
+        font-size: clamp(0.68rem, 1.1vw, 0.84rem);
+      }
+
+      .loc {
+        margin-top: 0.1rem;
+        padding: 0.1em 0.25em;
+        font-size: clamp(0.58rem, 0.85vw, 0.7rem);
+      }
+
+      .now {
+        gap: clamp(8px, 1.1vw, 14px);
+      }
+
+      .now-icon {
+        width: clamp(30px, 3.8vw, 42px);
+        height: clamp(30px, 3.8vw, 42px);
+      }
+
+      .now-temp {
+        font-size: clamp(1.3rem, 2.6vw, 1.8rem);
+      }
+
+      .now-desc {
+        font-size: clamp(0.66rem, 1vw, 0.8rem);
+      }
+
+      .now-sub {
+        font-size: clamp(0.56rem, 0.8vw, 0.68rem);
+      }
+
+      .chip {
+        padding: 0.3em 0.65em 0.3em 0.5em;
+        font-size: clamp(0.6rem, 0.85vw, 0.72rem);
+      }
+
+      .sun-arc {
+        width: clamp(56px, 6.5vw, 82px);
+        height: clamp(22px, 2.6vw, 32px);
+      }
+
+      .sun-times {
+        font-size: clamp(0.54rem, 0.75vw, 0.66rem);
+      }
+
+      /* hourly strip */
+      .hours {
+        margin-bottom: 0.15em;
+      }
+
+      .hour {
+        padding: 0.18em 0.05em;
+        gap: 0.15em;
+      }
+
+      .hour svg {
+        width: 1.2em;
+        height: 1.2em;
+      }
+
+      .hour-label,
+      .hour-temp {
+        font-size: 0.62rem;
+      }
+
+      .hour-pop {
+        font-size: 0.56rem;
+        min-height: 0.85em;
+      }
+
+      /* 5-day list */
+      .day {
+        padding: 0.16em 0.1em;
+        gap: 0.4em;
+      }
+
+      .day svg {
+        width: 1.1em;
+        height: 1.1em;
+      }
+
+      .day-name,
+      .day-lo,
+      .day-hi {
+        font-size: 0.66rem;
+      }
+
+      .day-bar {
+        height: 3px;
+      }
+
+      /* air & sun meters / pollen */
+      .air-body {
+        gap: 0.35em;
+      }
+
+      .meters {
+        gap: 0.35em;
+      }
+
+      .meter {
+        padding: 0.4em 0.5em;
+      }
+
+      .meter-name {
+        font-size: 0.52rem;
+        margin-bottom: 0.2em;
+      }
+
+      .meter-val {
+        font-size: clamp(0.9rem, 1.4vw, 1.1rem);
+      }
+
+      .meter-label {
+        font-size: 0.62rem;
+      }
+
+      .meter-track {
+        height: 3px;
+        margin-top: 0.3em;
+      }
+
+      .pollen {
+        gap: 0.28em;
+      }
+
+      .pollen-row {
+        font-size: 0.62rem;
+        gap: 0.35em;
+      }
+
+      /* agenda rows */
+      #calendar .fc {
+        font-size: clamp(0.66rem, 0.9vw, 0.78rem);
+      }
+
+      #calendar .fc-list-day-cushion {
+        padding: 0.6em 0.1em 0.25em !important;
+      }
+
+      #calendar .fc-list-event>td {
+        padding: 0.3em 0.1em;
+      }
+
+      #calendar .fc-list-event-time {
+        padding-top: 0.35em !important;
+      }
+
+      #calendar .fc-list-event-graphic {
+        padding-top: 0.48em !important;
+      }
+
+      #calendar .fc-list-event-title {
+        padding-top: 0.26em !important;
+      }
+    }
+
     /* ───────────────────────────── portrait / small ───────────────────────── */
     @media (max-aspect-ratio: 1/1),
     (max-width: 820px) {
